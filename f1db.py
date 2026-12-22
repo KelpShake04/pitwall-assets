@@ -14,7 +14,7 @@ import urllib.request
 import zipfile
 
 DB = os.environ.get("F1DB_PATH") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "f1db.db")
-RELEASE = "https://api.github.com/repos/f1db/f1db/releases/latest"
+RELEASES = "https://github.com/f1db/f1db/releases"  # api.github.com은 공용 IP(GitHub Actions)에서 한도 초과(403)가 난다
 ASSET = "f1db-sqlite.zip"
 SESSIONS = {"FirstPractice": "free_practice_1", "SecondPractice": "free_practice_2", "ThirdPractice": "free_practice_3",
             "Qualifying": "qualifying", "SprintQualifying": "sprint_qualifying", "Sprint": "sprint_race"}
@@ -33,20 +33,23 @@ def update():
     """새 릴리스가 있으면 받아 체크섬을 확인하고 교체한다. 실패해도 이미 받은 DB가 있으면 그걸로 계속한다."""
     mark = DB + ".version"
     try:
-        rel = json.loads(_fetch(RELEASE))
-        if os.path.exists(DB) and os.path.exists(mark) and open(mark).read() == rel["tag_name"]:
+        req = urllib.request.Request(RELEASES + "/latest", method="HEAD", headers={"User-Agent": "f1db-reader"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            tag = r.url.rsplit("/", 1)[1]  # .../releases/tag/v2026.23.0 으로 넘어간다
+        if not re.fullmatch(r"v\d{4}\.[\w.-]+", tag):
+            raise ValueError(f"F1DB 릴리스 태그를 못 읽음: {r.url}")
+        if os.path.exists(DB) and os.path.exists(mark) and open(mark).read() == tag:
             return
-        urls = {a["name"]: a["browser_download_url"] for a in rel["assets"]}
-        blob = _fetch(urls[ASSET])
-        sums = dict(reversed(line.split()) for line in _fetch(urls["checksums_sha256.txt"]).decode().splitlines() if line.strip())
+        blob = _fetch(f"{RELEASES}/download/{tag}/{ASSET}")
+        sums = dict(reversed(line.split()) for line in _fetch(f"{RELEASES}/download/{tag}/checksums_sha256.txt").decode().splitlines() if line.strip())
         if hashlib.sha256(blob).hexdigest() != sums[ASSET]:
             raise ValueError("F1DB 체크섬 불일치")
         with open(DB + ".tmp", "wb") as f:
             f.write(zipfile.ZipFile(io.BytesIO(blob)).read("f1db.db"))
         os.replace(DB + ".tmp", DB)
         with open(mark, "w") as f:
-            f.write(rel["tag_name"])
-        print(f"F1DB 갱신: {rel['tag_name']}")
+            f.write(tag)
+        print(f"F1DB 갱신: {tag}")
     except Exception as err:
         if not os.path.exists(DB):
             raise
