@@ -250,12 +250,13 @@ def get(path):
 
 
 def export(out):
-    """테마(브라우저)가 읽을 이번 시즌 JSON을 Ergast 주소 모양 그대로 out 아래에 쓴다."""
-    races = get("/current.json")["RaceTable"]["Races"]
+    """테마(브라우저)가 읽을 JSON을 Ergast 주소 모양 그대로 out 아래에 쓴다. 경기별 결과는 블로그가 다루는 2026년부터 시즌마다 둔다."""
     paths = ["/current.json", "/current/last/results.json", "/current/driverStandings.json", "/current/constructorStandings.json"]
     paths += [f"/current/results/{n}.json" for n in (1, 2, 3)]
-    for r in races:
-        paths += [f"/current/{r['round']}/{k}.json" for k in ("results", "qualifying", "sprint", "sprintQualifying", "driverStandings")]
+    seasons = range(2026, _rows("select max(year) y from race")[0]["y"] + 1)
+    paths += [f"/{y}.json" for y in seasons]
+    for r in (r for y in seasons for r in get(f"/{y}.json")["RaceTable"]["Races"]):
+        paths += [f"/{r['season']}/{r['round']}/{k}.json" for k in ("results", "qualifying", "sprint", "sprintQualifying", "driverStandings")]
         paths.append(f"/circuits/{r['Circuit']['circuitId']}/results/1.json")
     for p in dict.fromkeys(paths):
         dst = out + p
