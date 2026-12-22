@@ -1,0 +1,26 @@
+# F1DB 새 릴리스가 나오면 f1-data 브랜치의 JSON을 다시 만든다. f1db.py 원본은 f1-news repo에 있다.
+name: f1-data
+on:
+  schedule:
+    - cron: "37 */3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: f1-data
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: f1-data, path: data }
+      - run: |
+          python3 f1db.py data/f1
+          tag=$(cat f1db.db.version)
+          sed -i "s/v20[0-9][0-9]\.[0-9.]*[0-9]/$tag/" data/README.md
+          cd data
+          git add -A
+          git diff --cached --quiet && { echo "변경 없음"; exit 0; }
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "F1DB $tag"
+          git push
